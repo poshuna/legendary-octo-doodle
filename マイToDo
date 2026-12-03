@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My ToDo</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      max-width: 500px;
+      margin: 20px auto;
+      padding: 0 16px;
+      background: #f5f5f7;
+      color: #1d1d1f;
+    }
+    h1 { font-size: 22px; margin-bottom: 12px; }
+
+    /* 項目（カテゴリ）作成エリア */
+    .category-add {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .category-add input {
+      flex: 1;
+      padding: 8px 10px;
+      font-size: 14px;
+      border: 1px solid #d1d1d6;
+      border-radius: 8px;
+      background: white;
+    }
+    .category-add button {
+      padding: 8px 12px;
+      font-size: 14px;
+      background: #34c759;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    /* 項目タブ一覧 */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      margin-bottom: 16px;
+    }
+    .tab {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      background: #e5e5ea;
+      border-radius: 20px;
+      font-size: 14px;
+      cursor: pointer;
+      white-space: nowrap;
+      user-select: none;
+    }
+    .tab.active {
+      background: #007aff;
+      color: white;
+      font-weight: bold;
+    }
+    .tab .del-cat {
+      font-size: 12px;
+      opacity: 0.75;
+      padding: 0 2px;
+    }
+
+    /* タスク入力エリア */
+    .input-area {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .input-area input[type="text"] {
+      flex: 1;
+      padding: 12px;
+      font-size: 16px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      background: white;
+    }
+    .input-area button {
+      padding: 12px 16px;
+      font-size: 16px;
+      background: #007aff;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    /* タスクリスト */
+    ul { list-style: none; padding: 0; margin: 0; }
+    li {
+      display: flex;
+      align-items: center;
+      background: white;
+      padding: 12px;
+      margin-bottom: 8px;
+      border-radius: 8px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    }
+    li.done span { text-decoration: line-through; color: #888; }
+    li span { flex: 1; margin-left: 10px; font-size: 16px; word-break: break-word; }
+    .del-btn {
+      background: #ff3b30;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 13px;
+      cursor: pointer;
+      margin-left: 8px;
+    }
+    .empty-msg {
+      text-align: center;
+      color: #888;
+      font-size: 14px;
+      margin-top: 24px;
+    }
+  </style>
+</head>
+<body>
+  <h1>マイToDoリスト</h1>
+
+  <!-- 項目を追加するエリア -->
+  <div class="category-add">
+    <input type="text" id="categoryInput" placeholder="新しい項目名（例：買い物、勉強）">
+    <button onclick="addCategory()">＋ 項目作成</button>
+  </div>
+
+  <!-- 項目タブ一覧 -->
+  <div class="tabs" id="categoryTabs"></div>
+
+  <!-- タスクを追加するエリア -->
+  <div class="input-area">
+    <input type="text" id="taskInput" placeholder="タスクを入力...">
+    <button onclick="addTask()">追加</button>
+  </div>
+
+  <!-- タスク一覧 -->
+  <ul id="taskList"></ul>
+
+  <script>
+    // 保存データの読み込み（初回は「すべて」的なデフォルト項目を1つ用意）
+    let appData = JSON.parse(localStorage.getItem('my_todo_app_v2')) || {
+      categories: [
+        { id: 'cat_default', name: 'やること', tasks: [] }
+      ],
+      activeId: 'cat_default'
+    };
+
+    function save() {
+      localStorage.setItem('my_todo_app_v2', JSON.stringify(appData));
+    }
+
+    function getActiveCategory() {
+      return appData.categories.find(c => c.id === appData.activeId) || appData.categories[0];
+    }
+
+    function render() {
+      save();
+      const tabsEl = document.getElementById('categoryTabs');
+      const listEl = document.getElementById('taskList');
+      const activeCat = getActiveCategory();
+
+      // 項目タブの描画
+      tabsEl.innerHTML = '';
+      appData.categories.forEach(cat => {
+        const tab = document.createElement('div');
+        tab.className = 'tab' + (cat.id === activeCat.id ? ' active' : '');
+        tab.onclick = () => {
+          appData.activeId = cat.id;
+          render();
+        };
+
+        const label = document.createElement('span');
+        label.textContent = cat.name;
+        tab.appendChild(label);
+
+        // 項目が2つ以上あるときだけ削除ボタンを表示
+        if (appData.categories.length > 1) {
+          const del = document.createElement('span');
+          del.className = 'del-cat';
+          del.textContent = '×';
+          del.onclick = (e) => {
+            e.stopPropagation();
+            deleteCategory(cat.id);
+          };
+          tab.appendChild(del);
+        }
+
+        tabsEl.appendChild(tab);
+      });
+
+      // 選択中項目のタスクリスト描画
+      listEl.innerHTML = '';
+      if (activeCat.tasks.length === 0) {
+        listEl.innerHTML = '<div class="empty-msg">この項目にはまだタスクがありません</div>';
+        return;
+      }
+
+      activeCat.tasks.forEach((task, index) => {
+        const li = document.createElement('li');
+        if (task.done) li.classList.add('done');
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = task.done;
+        checkbox.onchange = () => toggleTask(index);
+
+        const span = document.createElement('span');
+        span.textContent = task.text;
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'del-btn';
+        delBtn.textContent = '削除';
+        delBtn.onclick = () => deleteTask(index);
+
+        li.appendChild(checkbox);
+        li.appendChild(span);
+        li.appendChild(delBtn);
+        listEl.appendChild(li);
+      });
+    }
+
+    // 新しい項目を作成
+    function addCategory() {
+      const input = document.getElementById('categoryInput');
+      const name = input.value.trim();
+      if (!name) return;
+
+      const newId = 'cat_' + Date.now();
+      appData.categories.push({ id: newId, name: name, tasks: [] });
+      appData.activeId = newId;
+      input.value = '';
+      render();
+    }
+
+    // 項目を削除
+    function deleteCategory(id) {
+      if (appData.categories.length <= 1) return;
+      appData.categories = appData.categories.filter(c => c.id !== id);
+      if (appData.activeId === id) {
+        appData.activeId = appData.categories[0].id;
+      }
+      render();
+    }
+
+    // タスク追加
+    function addTask() {
+      const input = document.getElementById('taskInput');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const activeCat = getActiveCategory();
+      activeCat.tasks.push({ text: text, done: false });
+      input.value = '';
+      render();
+    }
+
+    // タスク完了切り替え
+    function toggleTask(index) {
+      const activeCat = getActiveCategory();
+      activeCat.tasks[index].done = !activeCat.tasks[index].done;
+      render();
+    }
+
+    // タスク削除
+    function deleteTask(index) {
+      const activeCat = getActiveCategory();
+      activeCat.tasks.splice(index, 1);
+      render();
+    }
+
+    render();
+  </script>
+</body>
+</html>
